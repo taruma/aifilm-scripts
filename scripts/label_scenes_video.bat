@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 
 echo.
 echo ===============================================
-echo   Scene Verification Video Generator
+echo   Label Scenes Video ^(verification render^)
 echo ===============================================
 
 REM --- Default settings ---

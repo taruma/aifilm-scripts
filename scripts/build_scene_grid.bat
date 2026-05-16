@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 
 echo.
 echo ===============================================
-echo   Scene detection and grid builder
+echo   Build Scene Grid ^(auto-detect^)
 echo ===============================================
 
 REM --- Default settings ---
