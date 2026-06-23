@@ -5,7 +5,8 @@ setlocal
 REM Check mandatory arguments
 if "%~2"=="" (
     echo Usage: %~nx0 [input_video] [csv_file] [columns] [max_rows] [compress] [keep]
-    echo   Example: %~nx0 SH079.mp4 SH079-Scenes.csv 4 3 comp keep
+    echo   Example: %~nx0 SH079.mp4 SH079-Scenes.csv 4 3 comp
+    echo   Use 'keep' as 6th argument to preserve individual shot PNGs.
     pause
     exit /b 1
 )
@@ -41,11 +42,12 @@ $MaxRows = if ([string]::IsNullOrWhiteSpace($Rows)) { 0 } else { [int]$Rows }
 $DoCompress = -not [string]::IsNullOrWhiteSpace($Compress)
 $FontPath = "C:/Windows/Fonts/arial.ttf"
 
-# Video base name (without extension) used for file naming and temp prefix
+# Video base name (without extension) used for grid filenames
 $baseName = [System.IO.Path]::GetFileNameWithoutExtension($VideoFile)
 
-# Temp prefix – isolates temporary files for parallel runs
-$tempPrefix = $baseName + "_"
+# Safe temp prefix – replaces spaces/special chars so FFmpeg's sendcmd file doesn't break
+$safeTempName = $baseName -replace ' ', '_' -replace '[^a-zA-Z0-9_\-]', '_'
+$tempPrefix = $safeTempName + "_"
 
 Write-Host "`n==============================================="
 Write-Host "  PowerShell-Driven Scene Grid Builder"
@@ -86,14 +88,14 @@ if (Test-Path $FontPath) {
     Write-Host "[WARNING] Font not found. Text overlays disabled." -ForegroundColor Yellow
 }
 
-# Cleanup previous interrupted runs (now uses prefixed patterns)
+# Cleanup previous interrupted runs (prefixed patterns)
 Get-ChildItem -Filter "${tempPrefix}raw_*.png"         | Remove-Item -ErrorAction SilentlyContinue
 Get-ChildItem -Filter "${tempPrefix}sendcmd_temp.txt"  | Remove-Item -ErrorAction SilentlyContinue
 if (-not $KeepShots) {
     Get-ChildItem -Filter "${tempPrefix}shot_*.png"    | Remove-Item -ErrorAction SilentlyContinue
 }
 
-Write-Host "`n[1/3] Parsing CSV and preparing single‑pass extraction..."
+Write-Host "`n[1/3] Parsing CSV and preparing single-pass extraction..."
 
 # ----- Read CSV and find actual header row (bypass PySceneDetect's top row) -----
 $lines = Get-Content $CsvFile
@@ -157,7 +159,7 @@ if ($fpsDen -ne '' -and [int]$fpsDen -ne 0) {
     $fpsDecimal = [double]$fpsLine
 }
 
-# ----- Create the sendcmd file (local, prefixed) -----
+# ----- Create the sendcmd file (local, prefixed, safe name) -----
 $sendCmdFile = "${tempPrefix}sendcmd_temp.txt"
 $sendCmdLines = for ($i=0; $i -lt $targetFrames.Count; $i++) {
     $ts = $targetFrames[$i] / $fpsDecimal
@@ -188,13 +190,14 @@ $ffmpegArgs = @(
 )
 & ffmpeg @ffmpegArgs
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "ERROR: Single‑pass extraction failed." -ForegroundColor Red
+    Write-Host "ERROR: Single-pass extraction failed." -ForegroundColor Red
     Remove-Item $sendCmdFile -ErrorAction SilentlyContinue
     exit 1
 }
 Remove-Item $sendCmdFile -ErrorAction SilentlyContinue
 
-# ----- Rename output files to reflect scene numbers (prefixed shot names) -----
+# ----- Rename output files to reflect scene numbers -----
+# FFmpeg creates raw_001.png, raw_002.png... we rename to shot_<scene>.png
 $shotCount = 0
 $shotFiles = [System.Collections.Generic.List[string]]::new()
 
@@ -209,7 +212,7 @@ for ($i = 0; $i -lt $extractedFiles.Count; $i++) {
 
 Write-Host "  Successfully extracted and renamed $shotCount frames."
 
-# ----- Grid generation (unchanged logic, uses $shotFiles which are prefixed) -----
+# ----- Grid generation -----
 
 $ColumnsFinal = if ($shotCount -lt $ColumnsReq) { $shotCount } else { $ColumnsReq }
 $GridCapacity = if ($MaxRows -gt 0) { $ColumnsFinal * $MaxRows } else { $shotCount }
@@ -235,11 +238,12 @@ for ($i = 0; $i -lt $shotFiles.Count; $i += $GridCapacity) {
 
     # Compute actual rows for this part (always at least 1)
     $actualRows = [math]::Ceiling($rangeSize / $ColumnsFinal)
-    $partLabel = "_p${part}"
+    # Zero-padded part label (p01, p02, …) so parts sort correctly
+    $partLabel = "_p{0:D2}" -f $part
 
     if (-not $DoCompress) {
         # High-Resolution Master Grid
-        $outputGrid = "contact_${baseName}_${shotCount}_${ColumnsFinal}x${actualRows}${partLabel}.png"
+        $outputGrid = "contact_${baseName}_${shotCount}${partLabel}_${ColumnsFinal}x${actualRows}.png"
         Write-Host "  Generating Master Grid: $outputGrid (Shots $($i+1) to $($i + $rangeSize))"
 
         $montageArgs = @()
@@ -254,7 +258,7 @@ for ($i = 0; $i -lt $shotFiles.Count; $i += $GridCapacity) {
     }
     else {
         # Compressed Preview Grid (2K)
-        $compGrid = "contact_${baseName}_${shotCount}_${ColumnsFinal}x${actualRows}${partLabel}_preview.png"
+        $compGrid = "contact_${baseName}_${shotCount}${partLabel}_${ColumnsFinal}x${actualRows}_preview.png"
         $thumbWidth = [math]::Floor(2048 / $ColumnsFinal)
         $compGeometry = "${thumbWidth}x+4+4"
 
