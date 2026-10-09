@@ -11,6 +11,7 @@ This repository is a personal space for sharing scripts used in experimental wor
 - [Scripts Overview](#-scripts-overview)
   - [1. build_contact.bat](#1-build_contactbat)
   - [2. label_scenes_video.bat](#2-label_scenes_videobat)
+  - [3. convert_cfr24.bat](#3-convert_cfr24bat)
 - [Evaluation Workflow](#-evaluation-workflow)
 
 ---
@@ -52,6 +53,17 @@ Renders a verification video with scene numbers and timecodes burned directly on
 *   **Usage**: `label_scenes_video.bat <input_video> <csv_file> [suffix]`
 *   **Example**: `label_scenes_video.bat SH054.mp4 SH054-Scenes.csv review`
 *   **Note**: This script specifically requires the `list-scenes` CSV output from `PySceneDetect`.
+
+### 3. `convert_cfr24.bat`
+Conforms video files to Constant Frame Rate (CFR) at 24.000 fps using near-lossless H.264 encoding (`CRF 1`). AI video generators (Runway, Kling, Luma, Pika, Sora, etc.) frequently produce Variable Frame Rate (VFR) outputs or odd frame rates, which can cause audio desync, timeline stuttering in NLEs (Premiere, DaVinci Resolve), and inaccurate frame extraction in scene detection tools.
+
+*   **Usage**: `convert_cfr24.bat <input_video_1> [input_video_2 ...]` (or drag and drop files onto the script)
+*   **Features**:
+    *   Forces Constant Frame Rate (CFR) at 24 fps (`-vf "fps=24" -fps_mode cfr`)
+    *   Preserves mastering visual quality (`-c:v libx264 -crf 1 -preset slow -pix_fmt yuv420p`)
+    *   Lossless audio pass-through with automatic high-fidelity AAC fallback
+    *   Supports single or multiple video drag-and-drop directly in Windows Explorer
+*   **Example**: `convert_cfr24.bat clip_01.mp4 clip_02.mp4`
 
 ---
 
